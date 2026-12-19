@@ -1,0 +1,285 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe used on app startup (read-only single doc get)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'mithunmondal73543@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidLatLng(lat, lng) {
+      return (lat is float || lat is int)
+        && (lng is float || lng is int)
+        && lat >= -90 && lat <= 90
+        && lng >= -180 && lng <= 180;
+    }
+
+    function isValidElectrician(data) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'displayName',
+          'businessName',
+          'phone',
+          'whatsappNumber',
+          'photoUrl',
+          'serviceArea',
+          'city',
+          'pinCode',
+          'latitude',
+          'longitude',
+          'skills',
+          'availabilityStatus',
+          'verificationStatus',
+          'licenseNumber',
+          'bio',
+          'ratingSum',
+          'reviewCount',
+          'lastReviewerUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'displayName',
+          'businessName',
+          'phone',
+          'whatsappNumber',
+          'photoUrl',
+          'serviceArea',
+          'city',
+          'pinCode',
+          'latitude',
+          'longitude',
+          'skills',
+          'availabilityStatus',
+          'verificationStatus',
+          'licenseNumber',
+          'bio',
+          'ratingSum',
+          'reviewCount',
+          'lastReviewerUid',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.businessName is string && data.businessName.size() <= 100
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 24 && data.phone.matches('^\\+?[0-9\\s\\-()]{7,24}$')
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 24 && data.whatsappNumber.matches('^(\\+?[0-9\\s\\-()]{7,24})?$')
+        && data.photoUrl is string && data.photoUrl.size() <= 500 && data.photoUrl.matches('^(https?://.+)?$')
+        && data.serviceArea is string && data.serviceArea.size() >= 2 && data.serviceArea.size() <= 120
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.pinCode is string && data.pinCode.size() <= 16 && data.pinCode.matches('^[a-zA-Z0-9\\s\\-]{0,16}$')
+        && isValidLatLng(data.latitude, data.longitude)
+        && data.skills is list && data.skills.size() >= 1 && data.skills.size() <= 12
+        && data.skills[0] is string && data.skills[0].size() >= 1 && data.skills[0].size() <= 48
+        && data.availabilityStatus in ['available', 'busy', 'offline']
+        && data.verificationStatus in ['unverified', 'pending_review', 'verified']
+        && data.licenseNumber is string && data.licenseNumber.size() <= 64
+        && data.bio is string && data.bio.size() <= 500
+        && data.ratingSum is int && data.ratingSum >= 0
+        && data.reviewCount is int && data.reviewCount >= 0
+        && data.lastReviewerUid is string && data.lastReviewerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateAccount(data, electricianId) {
+      return data.keys().hasAll(['ownerUid', 'accountEmail', 'verificationNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'accountEmail', 'verificationNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUid)
+        && data.ownerUid == electricianId
+        && data.accountEmail is string && data.accountEmail.size() <= 160
+        && data.verificationNote is string && data.verificationNote.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data, electricianId, reviewerId) {
+      return data.keys().hasAll(['electricianId', 'authorUid', 'authorName', 'rating', 'comment', 'createdAt'])
+        && data.keys().hasOnly(['electricianId', 'authorUid', 'authorName', 'rating', 'comment', 'createdAt'])
+        && isValidId(data.electricianId)
+        && data.electricianId == electricianId
+        && isValidId(data.authorUid)
+        && data.authorUid == reviewerId
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerifiedEmail() && (request.auth.uid == adminId || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    match /electricians/{electricianId} {
+      // Publicly searchable business directory listings (PII isolated to /private subcollection)
+      allow get: if isValidId(electricianId);
+      allow list: if true;
+
+      allow create: if isValidId(electricianId)
+        && isVerifiedEmail()
+        && isOwner(electricianId)
+        && isValidElectrician(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().verificationStatus == 'pending_review'
+        && incoming().ratingSum == 0
+        && incoming().reviewCount == 0
+        && incoming().lastReviewerUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(electricianId)
+        && isVerifiedEmail()
+        && isValidElectrician(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner updates public business profile (cannot self-verify or alter ratings)
+          (
+            isOwner(electricianId)
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().ratingSum == existing().ratingSum
+            && incoming().reviewCount == existing().reviewCount
+            && incoming().lastReviewerUid == existing().lastReviewerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'businessName',
+              'phone',
+              'whatsappNumber',
+              'photoUrl',
+              'serviceArea',
+              'city',
+              'pinCode',
+              'latitude',
+              'longitude',
+              'skills',
+              'availabilityStatus',
+              'licenseNumber',
+              'bio',
+              'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Bootstrapped admin updates verification status
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'updatedAt'])
+          )
+          ||
+          // Action 3: Verified customer atomically increments review totals alongside creating their review doc
+          (
+            request.auth.uid != electricianId
+            && incoming().verificationStatus == existing().verificationStatus
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ratingSum',
+              'reviewCount',
+              'lastReviewerUid',
+              'updatedAt'
+            ])
+            && incoming().lastReviewerUid == request.auth.uid
+            && incoming().reviewCount == existing().reviewCount + 1
+            && incoming().ratingSum >= existing().ratingSum + 1
+            && incoming().ratingSum <= existing().ratingSum + 5
+            && !exists(/databases/$(database)/documents/electricians/$(electricianId)/reviews/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/electricians/$(electricianId)/reviews/$(request.auth.uid))
+          )
+        );
+
+      allow delete: if isValidId(electricianId) && isVerifiedEmail() && (isOwner(electricianId) || isAdmin());
+
+      // PII-isolated private account doc
+      match /private/{docId} {
+        allow get: if isValidId(electricianId) && isValidId(docId) && isVerifiedEmail() && (isOwner(electricianId) || isAdmin());
+        allow list: if isVerifiedEmail() && (isOwner(electricianId) || isAdmin());
+
+        allow create: if isValidId(electricianId)
+          && isValidId(docId)
+          && docId == 'account'
+          && isVerifiedEmail()
+          && isOwner(electricianId)
+          && existsAfter(/databases/$(database)/documents/electricians/$(electricianId))
+          && isValidPrivateAccount(incoming(), electricianId)
+          && incoming().verificationNote == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(electricianId)
+          && isValidId(docId)
+          && docId == 'account'
+          && isVerifiedEmail()
+          && isValidPrivateAccount(incoming(), electricianId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (isOwner(electricianId) && incoming().diff(existing()).affectedKeys().hasOnly(['accountEmail', 'updatedAt']))
+            ||
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationNote', 'updatedAt']))
+          );
+
+        allow delete: if isValidId(electricianId) && isValidId(docId) && isVerifiedEmail() && (isOwner(electricianId) || isAdmin());
+      }
+
+      // Customer reviews: one genuine review per signed-in verified customer
+      match /reviews/{reviewerId} {
+        allow get: if isValidId(electricianId) && isValidId(reviewerId);
+        allow list: if isValidId(electricianId);
+
+        allow create: if isValidId(electricianId)
+          && isValidId(reviewerId)
+          && isVerifiedEmail()
+          && reviewerId == request.auth.uid
+          && reviewerId != electricianId
+          && exists(/databases/$(database)/documents/electricians/$(electricianId))
+          && isValidReview(incoming(), electricianId, reviewerId)
+          && incoming().createdAt == request.time
+          && getAfter(/databases/$(database)/documents/electricians/$(electricianId)).data.reviewCount
+             == get(/databases/$(database)/documents/electricians/$(electricianId)).data.reviewCount + 1
+          && getAfter(/databases/$(database)/documents/electricians/$(electricianId)).data.ratingSum
+             == get(/databases/$(database)/documents/electricians/$(electricianId)).data.ratingSum + incoming().rating;
+
+        allow update: if false;
+        allow delete: if isValidId(electricianId) && isValidId(reviewerId) && isVerifiedEmail() && isAdmin();
+      }
+    }
+  }
+}

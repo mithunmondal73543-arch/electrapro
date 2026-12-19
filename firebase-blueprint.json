@@ -1,0 +1,219 @@
+{
+  "entities": {
+    "ElectricianProfile": {
+      "title": "ElectricianProfile",
+      "description": "Public business profile for a registered electrician searchable by distance, skills, availability, and genuine reviews.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^\\+?[0-9\\s\\-()]{7,24}$"
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 24,
+          "pattern": "^(\\+?[0-9\\s\\-()]{7,24})?$"
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "pattern": "^(https?://.+)?$"
+        },
+        "serviceArea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "pinCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 16,
+          "pattern": "^[a-zA-Z0-9\\s\\-]{0,16}$"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Service base latitude between -90 and 90."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Service base longitude between -180 and 180."
+        },
+        "skills": {
+          "type": "array",
+          "description": "Bounded list (1 to 12) of electrical skills and service categories."
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": ["available", "busy", "offline"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["unverified", "pending_review", "verified"]
+        },
+        "licenseNumber": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "ratingSum": {
+          "type": "integer",
+          "description": "Cumulative rating sum incremented atomically alongside customer review creation."
+        },
+        "reviewCount": {
+          "type": "integer",
+          "description": "Genuine customer review count incremented atomically alongside customer review creation."
+        },
+        "lastReviewerUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "displayName",
+        "businessName",
+        "phone",
+        "whatsappNumber",
+        "photoUrl",
+        "serviceArea",
+        "city",
+        "pinCode",
+        "latitude",
+        "longitude",
+        "skills",
+        "availabilityStatus",
+        "verificationStatus",
+        "licenseNumber",
+        "bio",
+        "ratingSum",
+        "reviewCount",
+        "lastReviewerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ElectricianPrivateAccount": {
+      "title": "ElectricianPrivateAccount",
+      "description": "PII-isolated private account and verification metadata visible only to the profile owner or admin.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "accountEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "verificationNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "accountEmail", "verificationNote", "createdAt", "updatedAt"]
+    },
+    "ElectricianReview": {
+      "title": "ElectricianReview",
+      "description": "Verified customer rating and review for a registered electrician (one per authenticated customer).",
+      "type": "object",
+      "properties": {
+        "electricianId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Integer rating from 1 to 5."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["electricianId", "authorUid", "authorName", "rating", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/electricians/{electricianId}": {
+      "schema": { "$ref": "#/entities/ElectricianProfile" },
+      "description": "Publicly searchable electrician business listings keyed by owner UID."
+    },
+    "/electricians/{electricianId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/ElectricianPrivateAccount" },
+      "description": "PII-isolated private account email and verification notes for the electrician."
+    },
+    "/electricians/{electricianId}/reviews/{reviewerId}": {
+      "schema": { "$ref": "#/entities/ElectricianReview" },
+      "description": "Customer reviews keyed by reviewer UID to enforce one genuine review per customer."
+    }
+  }
+}

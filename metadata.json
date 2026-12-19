@@ -1,0 +1,6 @@
+{
+  "name": "ElectraPro",
+  "description": "AI-powered electrical maintenance, asset management, and facility diagnostics SaaS platform.",
+  "requestFramePermissions": ["microphone", "camera", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
